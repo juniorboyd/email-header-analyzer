@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Email Header Analyzer – ตรวจหัวอีเมลหา phishing</title>
+<meta name="description" content="เครื่องมือตรวจ header และไฟล์ .eml หาสัญญาณ phishing ทำงานในเบราว์เซอร์ทั้งหมด ไม่ส่งข้อมูลออก">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EEF1F4; --card:#FFFFFF; --ink:#14213D; --muted:#56657B; --line:#D3DAE3;
+  --airred:#C62F3B; --airblue:#22509E;
+  --pass:#1C7A4E; --pass-bg:#E3F2EA; --warn:#A8620A; --warn-bg:#FBF0DE; --fail:#C62F3B; --fail-bg:#FBE6E7; --info-bg:#E8EEF7;
+  --sans:"IBM Plex Sans Thai",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans)}
+a{color:var(--airblue)}
+:focus-visible{outline:3px solid var(--airblue);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.top{padding:36px 0 20px}
+header.top h1{font-size:40px;line-height:1.15;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
+header.top p{margin:0;color:var(--muted);max-width:62ch}
+
+/* The envelope: the one bold element */
+.envelope{position:relative;background:var(--card);border-radius:6px;padding:10px;margin:18px 0 28px;
+  background-image:repeating-linear-gradient(135deg,var(--airred) 0 18px,#fff 18px 28px,var(--airblue) 28px 46px,#fff 46px 56px)}
+.envelope-inner{background:var(--card);border-radius:3px;padding:22px}
+.env-head{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.env-head h2{margin:0;font-size:20px}
+.env-head .privacy{font-size:14px;color:var(--muted)}
+textarea{width:100%;min-height:210px;resize:vertical;border:1px solid var(--line);border-radius:4px;padding:12px;font:13px/1.5 var(--mono);color:var(--ink);background:#FAFBFC}
+.drop{border:2px dashed var(--line);border-radius:4px;padding:14px;text-align:center;color:var(--muted);margin-top:10px;font-size:15px}
+.drop.over{border-color:var(--airblue);background:var(--info-bg);color:var(--ink)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+button,.btn{font:600 15px/1 var(--sans);border-radius:4px;padding:11px 16px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.status{font-size:14px;color:var(--muted)}
+.status.err{color:var(--fail)}
+
+/* Results */
+#results{display:none;grid-template-columns:330px 1fr;gap:24px;align-items:start;padding-bottom:60px}
+#results.on{display:grid}
+aside.summary{position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px}
+.level{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.level .dot{width:18px;height:18px;border-radius:50%}
+.level strong{font-size:24px}
+.lv-high .dot{background:var(--fail)} .lv-mid .dot{background:var(--warn)} .lv-low .dot{background:var(--pass)}
+.meter{height:8px;background:var(--paper);border-radius:4px;overflow:hidden;margin:10px 0 4px}
+.meter span{display:block;height:100%}
+.summary .note{font-size:13px;color:var(--muted);margin:4px 0 14px}
+.flags{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.flags li{font-size:14px;line-height:1.45;padding:8px 10px;border-radius:4px;border-left:4px solid}
+.flags li.f-high{background:var(--fail-bg);border-color:var(--fail)}
+.flags li.f-mid{background:var(--warn-bg);border-color:var(--warn)}
+.flags li.f-low{background:var(--info-bg);border-color:var(--airblue)}
+.flags li b{display:block}
+.summary .exp{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+
+section.panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px;margin-bottom:18px}
+section.panel h3{margin:0 0 4px;font-size:20px}
+section.panel .sub{margin:0 0 14px;color:var(--muted);font-size:14px;max-width:70ch}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);white-space:nowrap}
+td.mono,.mono{font-family:var(--mono);font-size:13px;word-break:break-all}
+.tag{display:inline-block;font:600 12px/1 var(--sans);padding:4px 7px;border-radius:3px;white-space:nowrap}
+.t-pass{background:var(--pass-bg);color:var(--pass)} .t-fail{background:var(--fail-bg);color:var(--fail)}
+.t-warn{background:var(--warn-bg);color:var(--warn)} .t-none{background:var(--paper);color:var(--muted)}
+.auth{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.auth .box{border:1px solid var(--line);border-radius:4px;padding:12px}
+.auth .box h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.auth .box p{margin:2px 0;font-size:13px;color:var(--muted);word-break:break-all}
+.align{margin-top:12px;font-size:14px}
+
+/* Route: postmarks along a line */
+ol.route{list-style:none;margin:0;padding:0 0 0 30px;position:relative}
+ol.route::before{content:"";position:absolute;left:11px;top:8px;bottom:8px;border-left:2px dashed var(--line)}
+ol.route li{position:relative;padding:0 0 16px}
+ol.route li::before{content:"";position:absolute;left:-26px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--airblue)}
+ol.route li.origin::before{border-color:var(--airred);background:var(--airred)}
+.hop-title{font-weight:600;font-size:15px}
+.hop-meta{font-size:13px;color:var(--muted)}
+.delay{font-size:12px;color:var(--warn);font-weight:600}
+.empty{color:var(--muted);font-size:14px;margin:0}
+.lookups a{font-size:12px;margin-right:8px;white-space:nowrap}
+details{margin-top:10px}
+summary{cursor:pointer;color:var(--airblue);font-weight:600;font-size:14px}
+pre.raw{white-space:pre-wrap;word-break:break-all;font:12px/1.5 var(--mono);background:#FAFBFC;border:1px solid var(--line);border-radius:4px;padding:10px;max-height:360px;overflow:auto}
+footer{color:var(--muted);font-size:13px;padding:20px 0 40px;border-top:1px solid var(--line)}
+@media (max-width:900px){
+  #results{grid-template-columns:1fr}
+  aside.summary{position:static}
+  .auth{grid-template-columns:1fr}
+  header.top h1{font-size:32px}
+}
+@media (prefers-reduced-motion:no-preference){ .meter span{transition:width .5s ease-out} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>ตรวจหัวอีเมลหา phishing</h1>
+    <p>วาง header หรือลากไฟล์ .eml มาวาง แล้วดูว่าอีเมลมาจากไหนจริง ผ่านการยืนยันตัวตนไหม ลิงก์พาไปที่ใด และมีสัญญาณหลอกลวงอะไรบ้าง</p>
+  </header>
+
+  <div class="envelope">
+    <div class="envelope-inner">
+      <div class="env-head">
+        <h2>อีเมลที่ต้องการตรวจ</h2>
+        <span class="privacy">ประมวลผลในเบราว์เซอร์นี้เท่านั้น หน้านี้บล็อกการเชื่อมต่อออกทั้งหมด</span>
+      </div>
+      <label for="raw" class="status">วาง header ทั้งหมด หรือ source ทั้งฉบับ (Show original / View source)</label>
+      <textarea id="raw" spellcheck="false" placeholder="Received: from mail.example.net (mail.example.net [203.0.113.10]) ...&#10;Authentication-Results: ...&#10;From: ...&#10;Subject: ..."></textarea>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="เลือกไฟล์ .eml">ลากไฟล์ .eml มาวางที่นี่ หรือ <u>คลิกเพื่อเลือกไฟล์</u></div>
+      <input type="file" id="file" accept=".eml,.txt,message/rfc822" hidden>
+      <div class="actions">
+        <button id="go">ตรวจอีเมล</button>
+        <button id="demo" class="ghost">ลองกับอีเมลตัวอย่าง</button>
+        <button id="clear" class="ghost">ล้าง</button>
+        <span class="status" id="status" aria-live="polite"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" aria-live="polite">
+    <aside class="summary" id="summary"></aside>
+    <main id="detail"></main>
+  </div>
+
+  <footer>
+    ผลจากเครื่องมือนี้ช่วยคัดกรองเบื้องต้น ไม่ใช่คำตัดสินสุดท้าย ลิงก์ค้นหาข้อมูลภายนอก (VirusTotal, AbuseIPDB, urlscan) จะเปิดเมื่อคุณคลิกเองเท่านั้น
+    <br><a href="https://github.com/juniorboyd/email-header-analyzer" rel="noopener noreferrer">ซอร์สโค้ดบน GitHub</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+function el(tag, attrs, ...kids){
+  const n = document.createElement(tag);
+  if (attrs) for (const [k,v] of Object.entries(attrs)){
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat(Infinity)){ if (k == null || k === false) continue; n.append(k instanceof Node ? k : document.createTextNode(String(k))); }
+  return n;
+}
+const bytesToBin = b => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return s; };
+const binToBytes = s => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b; };
+function decodeBytes(bytes, charset){
+  const cs = (charset || "utf-8").toLowerCase().replace(/^["']|["']$/g, "");
+  try { return new TextDecoder(cs === "us-ascii" ? "utf-8" : cs).decode(bytes); }
+  catch { try { return new TextDecoder("utf-8").decode(bytes); } catch { return bytesToBin(bytes); } }
+}
+function fixHeaderBin(s){ return /[\x80-\xff]/.test(s) ? decodeBytes(binToBytes(s), "utf-8") : s; }
+function b64ToBytes(s){ try { return binToBytes(atob(s.replace(/[^A-Za-z0-9+/=]/g, ""))); } catch { return new Uint8Array(); } }
+function qpToBytes(s){ s = s.replace(/=\r?\n/g, ""); const out = []; for (let i = 0; i < s.length; i++){ const c = s[i]; if (c === "=" && /^[0-9A-Fa-f]{2}$/.test(s.substr(i+1,2))){ out.push(parseInt(s.substr(i+1,2),16)); i += 2; } else out.push(s.charCodeAt(i) & 255); } return new Uint8Array(out); }
+function decodeWords(v){
+  v = v.replace(/(\?=)\s+(=\?)/g, "$1$2");
+  return v.replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (m, cs, enc, txt) => {
+    const bytes = enc.toUpperCase() === "B" ? b64ToBytes(txt) : qpToBytes(txt.replace(/_/g, " "));
+    return decodeBytes(bytes, cs.split("*")[0]);
+  });
+}
+const defang = s => String(s).replace(/^http/i, "hxxp").replace(/\./g, "[.]").replace(/@/g, "[@]");
+const esc = s => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+
+/* ---------- MIME ---------- */
+function splitHB(bin){ const m = /\r?\n\r?\n/.exec(bin); return m ? [bin.slice(0, m.index), bin.slice(m.index + m[0].length)] : [bin, ""]; }
+function parseHeaders(text){
+  const unfolded = text.replace(/\r\n/g, "\n").replace(/\n[ \t]+/g, " ");
+  const list = [];
+  for (const line of unfolded.split("\n")){
+    const m = /^([!-9;-~]+):\s?(.*)$/.exec(line);
+    if (m) list.push({ name: m[1], key: m[1].toLowerCase(), value: fixHeaderBin(m[2].trim()) });
+  }
+  return list;
+}
+const hget = (hs, k) => { const h = hs.find(x => x.key === k); return h ? h.value : ""; };
+const hall = (hs, k) => hs.filter(x => x.key === k).map(x => x.value);
+function ctParams(v){
+  const main = (v || "").split(";")[0].trim().toLowerCase();
+  const p = {}; const re = /;\s*([\w.-]+\*?(?:\d+\*?)?)\s*=\s*("((?:[^"\\]|\\.)*)"|[^;\s]+)/g; let m;
+  while ((m = re.exec(v || ""))){
+    let k = m[1].toLowerCase(), val = m[3] != null ? m[3] : m[2];
+    if (k.endsWith("*")){ k = k.slice(0, -1).replace(/\*\d+$/, ""); const mm = /^([^']*)'[^']*'(.*)$/.exec(val); try { val = decodeURIComponent(mm ? mm[2] : val); } catch {} }
+    else k = k.replace(/\*\d+$/, "");
+    p[k] = (p[k] && k !== "boundary" ? p[k] : "") + val;
+  }
+  return { main, p };
+}
+function parseEntity(bin, depth = 0){
+  const [h, body] = splitHB(bin);
+  const headers = parseHeaders(h);
+  const ct = ctParams(hget(headers, "content-type") || "text/plain");
+  const cte = hget(headers, "content-transfer-encoding").toLowerCase();
+  const disp = ctParams(hget(headers, "content-disposition"));
+  const ent = { headers, ct, cte, disp, parts: [], body };
+  if (ct.main.startsWith("multipart/") && ct.p.boundary && depth < 12){
+    const b = "--" + ct.p.boundary; const chunks = body.split(b);
+    for (let i = 1; i < chunks.length; i++){
+      let c = chunks[i]; if (c.startsWith("--")) break;
+      c = c.replace(/^[ \t]*\r?\n/, "");
+      ent.parts.push(parseEntity(c, depth + 1));
+    }
+  } else if (ct.main === "message/rfc822" && depth < 12){
+    ent.parts.push(parseEntity(decodedBin(ent), depth + 1));
+  }
+  return ent;
+}
+function decodedBytes(ent){
+  if (ent.cte === "base64") return b64ToBytes(ent.body);
+  if (ent.cte === "quoted-printable") return qpToBytes(ent.body);
+  return binToBytes(ent.body);
+}
+const decodedBin = ent => bytesToBin(decodedBytes(ent));
+function walk(ent, out = { texts: [], htmls: [], atts: [] }){
+  if (ent.parts.length){ for (const p of ent.parts) walk(p, out); return out; }
+  const fname = decodeWords(ent.disp.p.filename || ent.ct.p.name || "");
+  const isAtt = ent.disp.main === "attachment" || fname || !/^(text\/(plain|html)|multipart\/)/.test(ent.ct.main);
+  if (isAtt && ent.body.trim()) out.atts.push({ name: fname || "(ไม่มีชื่อ)", type: ent.ct.main, bytes: decodedBytes(ent) });
+  else if (ent.ct.main === "text/html") out.htmls.push(decodeBytes(decodedBytes(ent), ent.ct.p.charset));
+  else if (ent.ct.main === "text/plain") out.texts.push(decodeBytes(decodedBytes(ent), ent.ct.p.charset));
+  return out;
+}
+
+/* ---------- address / domain ---------- */
+function parseAddr(v){
+  v = decodeWords(v || "").trim(); if (!v) return null;
+  const m = /^(.*?)<([^>]+)>/.exec(v);
+  const name = m ? m[1].trim().replace(/^"|"$/g, "") : "";
+  const addr = (m ? m[2] : (v.match(/[^\s<>"]+@[^\s<>"]+/) || [v])[0]).trim().toLowerCase();
+  const domain = addr.includes("@") ? addr.split("@").pop().replace(/[>\s]/g, "") : "";
+  return { raw: v, name, addr, domain };
+}
+const SL = ["co.uk","org.uk","ac.uk","gov.uk","com.au","net.au","org.au","co.jp","ne.jp","or.jp","com.br","net.br","co.th","ac.th","go.th","in.th","or.th","com.cn","com.tw","com.sg","com.my","co.id","co.in","co.kr","com.mx","com.ar","com.tr","co.za","com.vn","com.ph","co.nz"];
+function orgDomain(d){ d = (d || "").toLowerCase().replace(/\.$/, ""); const p = d.split("."); if (p.length <= 2) return d; const l2 = p.slice(-2).join("."); return SL.includes(l2) ? p.slice(-3).join(".") : l2; }
+const sameOrg = (a, b) => a && b && orgDomain(a) === orgDomain(b);
+function isPrivateIP(ip){
+  if (ip.includes(":")) return /^(::1|fe80|fc|fd)/i.test(ip);
+  const p = ip.split(".").map(Number);
+  return p[0] === 10 || p[0] === 127 || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || (p[0] === 169 && p[1] === 254) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || p[0] === 0;
+}
+const validV4 = ip => ip.split(".").every(n => +n <= 255);
+function hostOf(u){ try { return new URL(u).hostname.toLowerCase(); } catch { return ""; } }
+/* Unwrap URLs rewritten by mail security gateways so the real destination is checked */
+function unwrap(u){
+  for (let i = 0; i < 3; i++){
+    let url; try { url = new URL(u); } catch { return { url: u, via: "" }; }
+    const h = url.hostname.toLowerCase(); let inner = "";
+    if (h.endsWith("safelinks.protection.outlook.com")) inner = url.searchParams.get("url");
+    else if (h === "urldefense.proofpoint.com") inner = (url.searchParams.get("u") || "").replace(/-/g, "%").replace(/_/g, "/");
+    else if (h === "urldefense.com"){ const m = /\/v3\/__(.+?)__/.exec(url.pathname + url.search); inner = m ? m[1] : ""; }
+    else if ((h === "www.google.com" || h === "google.com") && url.pathname === "/url") inner = url.searchParams.get("q") || url.searchParams.get("url");
+    else if (h.endsWith("mimecastprotect.com")) inner = url.searchParams.get("domain") ? "https://" + url.searchParams.get("domain") : "";
+    if (!inner) return { url: u, via: i ? "gateway" : "" };
+    try { inner = decodeURIComponent(inner); } catch {}
+    u = inner;
+  }
+  return { url: u, via: "gateway" };
+}
+
+/* ---------- knowledge lists ---------- */
+const FREEMAIL = ["gmail.com","googlemail.com","outlook.com","hotmail.com","live.com","msn.com","yahoo.com","ymail.com","aol.com","icloud.com","me.com","mail.ru","yandex.ru","gmx.com","gmx.de","proton.me","protonmail.com","zoho.com","qq.com","163.com"];
+const SHORTENERS = ["bit.ly","tinyurl.com","t.co","goo.gl","ow.ly","is.gd","buff.ly","rebrand.ly","cutt.ly","shorturl.at","rb.gy","tiny.cc","s.id","t.ly","eshort.net","shorte.st","bl.ink","lnkd.in","qrco.de","urlz.fr"];
+const FREEHOST = ["web.core.windows.net","blob.core.windows.net","azurewebsites.net","firebasestorage.googleapis.com","storage.googleapis.com","r2.dev","pages.dev","workers.dev","netlify.app","vercel.app","github.io","glitch.me","herokuapp.com","onrender.com","000webhostapp.com","weebly.com","wixsite.com","s3.amazonaws.com","ipfs.io","dweb.link","forms.gle","sites.google.com","notion.site","webflow.io","square.site"];
+const BRANDS = [
+  ["paypal",["paypal.com"]],["microsoft",["microsoft.com","office.com","outlook.com","live.com","microsoftonline.com","office365.com"]],["office 365",["microsoft.com","office.com"]],
+  ["outlook",["microsoft.com","outlook.com"]],["apple",["apple.com","icloud.com"]],["icloud",["apple.com","icloud.com"]],["google",["google.com","gmail.com"]],["amazon",["amazon.com","amazon.co.uk","amazon.de","amazon.co.jp"]],
+  ["netflix",["netflix.com"]],["facebook",["facebook.com","facebookmail.com","meta.com"]],["instagram",["instagram.com","facebookmail.com"]],["whatsapp",["whatsapp.com"]],
+  ["dhl",["dhl.com","dhl.de"]],["fedex",["fedex.com"]],["ups",["ups.com"]],["ledger",["ledger.com"]],["metamask",["metamask.io"]],["binance",["binance.com"]],["coinbase",["coinbase.com"]],
+  ["docusign",["docusign.com","docusign.net"]],["dropbox",["dropbox.com"]],["linkedin",["linkedin.com"]],["adobe",["adobe.com"]],["wells fargo",["wellsfargo.com"]],["chase",["chase.com"]],
+  ["kasikorn",["kasikornbank.com","kbank.co.th"]],["kbank",["kasikornbank.com"]],["กสิกร",["kasikornbank.com"]],["scb",["scb.co.th"]],["ไทยพาณิชย์",["scb.co.th"]],["krungthai",["krungthai.com"]],["กรุงไทย",["krungthai.com"]],
+  ["bangkok bank",["bangkokbank.com"]],["กรุงเทพ",["bangkokbank.com"]],["krungsri",["krungsri.com"]],["ktc",["ktc.co.th"]],["thailand post",["thailandpost.co.th"]],["ไปรษณีย์ไทย",["thailandpost.co.th"]],
+  ["kerry",["kerryexpress.com"]],["flash express",["flashexpress.co.th","flashexpress.com"]],["shopee",["shopee.co.th","shopee.com"]],["lazada",["lazada.co.th","lazada.com"]],["line",["line.me","linecorp.com"]],
+  ["easybank",["easybank.at","easybank.de"]],["banco do brasil",["bb.com.br"]]
+];
+const URGENT = ["urgent","immediately","suspend","suspended","verify","verification","locked","unusual","expire","expires","last warning","final notice","action required","confirm your","update your","password","security alert","refund","invoice","payment failed","overdue",
+  "ด่วน","ระงับ","ยืนยัน","หมดอายุ","ภายใน 24","บัญชีของคุณ","รหัสผ่าน","คืนเงิน","ล็อก","แจ้งเตือนความปลอดภัย","dringend","überprüf","sperr","urgente","verifique","bloqueio","restituição"];
+const RISKY_EXT = { high:["exe","scr","js","jse","vbs","vbe","wsf","hta","lnk","iso","img","vhd","vhdx","bat","cmd","ps1","msi","jar","one","svg","html","htm","shtml","xhtml"], mid:["zip","rar","7z","gz","ace","docm","xlsm","pptm","dotm","xlam","doc","xls","pdf","rtf"] };
+
+/* ---------- analysis ---------- */
+function parseReceived(v){
+  const from = (/\bfrom\s+([\s\S]+?)(?=\s+by\s|\s+with\s|\s+id\s|;|$)/i.exec(v) || [])[1] || "";
+  const by = (/\bby\s+([^\s;()]+)/i.exec(v) || [])[1] || "";
+  const withp = (/\bwith\s+([^\s;()]+)/i.exec(v) || [])[1] || "";
+  const dateStr = v.includes(";") ? v.slice(v.lastIndexOf(";") + 1).trim() : "";
+  const t = Date.parse(dateStr.replace(/\([^)]*\)/g, "").trim());
+  const ips = [];
+  const inParens = (from.match(/\([^)]*\)/g) || []).join(" ");
+  const pick = t => [...t.matchAll(/\[((?:\d{1,3}\.){3}\d{1,3})\]/g)].map(m => m[1]).filter(validV4);
+  const bracketed = pick(inParens).length ? pick(inParens) : pick(from);
+  if (bracketed.length) for (const ip of bracketed){ if (!ips.includes(ip)) ips.push(ip); }
+  else for (const m of from.matchAll(/(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])/g)) if (validV4(m[1]) && !ips.includes(m[1])) ips.push(m[1]);
+  for (const m of from.matchAll(/\[(?:IPv6:)?([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})\]/gi)) if (!ips.includes(m[1])) ips.push(m[1]);
+  const helo = (from.split(/\s/)[0] || "").replace(/[()]/g, "");
+  return { raw: v, from, helo, by, with: withp, date: dateStr, t: isNaN(t) ? null : t, ips };
+}
+function parseAuth(hs){
+  const res = { spf: null, dkim: [], dmarc: null, mailfrom: "", dkimDomains: [], dmarcFrom: "", rawAR: hall(hs, "authentication-results").concat(hall(hs, "arc-authentication-results")) };
+  const ars = hall(hs, "authentication-results"); const src = ars.length ? ars : hall(hs, "arc-authentication-results");
+  for (const ar of src){
+    const spf = /\bspf=(\w+)/i.exec(ar); if (spf && !res.spf) res.spf = spf[1].toLowerCase();
+    const mf = /smtp\.mailfrom=([^\s;]+)/i.exec(ar); if (mf && !res.mailfrom) res.mailfrom = mf[1].replace(/^.*@/, "").toLowerCase();
+    for (const m of ar.matchAll(/\bdkim=(\w+)([^;]*)/gi)){ const d = /header\.(?:d|i)=@?([^\s;]+)/i.exec(m[2]); res.dkim.push({ result: m[1].toLowerCase(), domain: d ? d[1].replace(/^.*@/, "").toLowerCase() : "" }); }
+    const dm = /\bdmarc=(\w+)([^;]*)/i.exec(ar); if (dm && !res.dmarc){ res.dmarc = dm[1].toLowerCase(); const hf = /header\.from=([^\s;]+)/i.exec(dm[2]); if (hf) res.dmarcFrom = hf[1].toLowerCase(); const ac = /action=(\w+)/i.exec(dm[2]); if (ac) res.dmarcAction = ac[1]; }
+  }
+  if (!res.spf){ const rs = hget(hs, "received-spf"); if (rs){ res.spf = (rs.split(/\s/)[0] || "").toLowerCase(); const env = /envelope-from=([^\s;]+)/i.exec(rs); if (env && !res.mailfrom) res.mailfrom = env[1].replace(/^.*@/, "").replace(/[<>]/g, "").toLowerCase(); } }
+  for (const sig of hall(hs, "dkim-signature")){ const d = /\bd=([^\s;]+)/i.exec(sig), s = /\bs=([^\s;]+)/i.exec(sig); if (d) res.dkimDomains.push({ d: d[1].toLowerCase(), s: s ? s[1] : "" }); }
+  return res;
+}
+async function sha256(bytes){ const h = await crypto.subtle.digest("SHA-256", bytes); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join(""); }
+function magic(b){
+  const s = bytesToBin(b.subarray(0, 8));
+  if (s.startsWith("%PDF")) return "pdf"; if (s.startsWith("PK")) return "zip (หรือ Office ใหม่)"; if (s.startsWith("MZ")) return "exe (Windows)";
+  if (s.startsWith("\xD0\xCF\x11\xE0")) return "Office เก่า (OLE)"; if (s.startsWith("Rar!")) return "rar"; if (s.startsWith("7z\xBC\xAF")) return "7z";
+  if (s.startsWith("\x89PNG")) return "png"; if (s.startsWith("\xFF\xD8")) return "jpeg"; if (s.startsWith("GIF8")) return "gif";
+  if (/^\s*<(!doctype|html|svg|\?xml|script)/i.test(bytesToBin(b.subarray(0, 200)))) return "html/svg";
+  return "";
+}
+async function inflateAll(bin){
+  if (typeof DecompressionStream === "undefined") return "";
+  let out = ""; const re = /stream\r?\n([\s\S]*?)endstream/g; let m, n = 0;
+  while ((m = re.exec(bin)) && n++ < 60){
+    try { const ds = new DecompressionStream("deflate"); const r = new Blob([binToBytes(m[1])]).stream().pipeThrough(ds); out += bytesToBin(new Uint8Array(await new Response(r).arrayBuffer())) + "\n"; } catch {}
+  }
+  return out;
+}
+async function pdfInfo(bytes){
+  const raw = bytesToBin(bytes); const all = raw + "\n" + await inflateAll(raw);
+  const has = k => new RegExp("/" + k + "(?![A-Za-z])").test(all);
+  const uris = [...new Set([...all.matchAll(/\/URI\s*\(([^)]*)\)/g)].map(m => m[1].replace(/\\(.)/g, "$1")))];
+  const producer = (/\/Producer\s*\(([^)]*)\)/.exec(all) || [])[1] || "";
+  const pages = (all.match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+  return { uris, producer, pages, js: has("JavaScript") || has("JS"), openAction: has("OpenAction"), aa: /\/AA\s*<</.test(all), launch: has("Launch"), embedded: has("EmbeddedFile"), form: has("AcroForm") };
+}
+
+async function analyze(bin){
+  const root = parseEntity(bin);
+  const hs = root.headers;
+  if (!hs.length) throw new Error("ไม่พบ header ในข้อความที่วาง ตรวจว่าคัดลอกมาทั้งส่วนหัว เช่น บรรทัดที่ขึ้นต้นด้วย Received: หรือ From:");
+  const A = { flags: [], score: 0 };
+  const flag = (sev, title, why) => { A.flags.push({ sev, title, why }); A.score += sev === "high" ? 30 : sev === "mid" ? 15 : 5; };
+  A.subject = decodeWords(hget(hs, "subject"));
+  A.date = hget(hs, "date");
+  A.from = parseAddr(hget(hs, "from"));
+  A.sender = parseAddr(hget(hs, "sender"));
+  A.replyTo = parseAddr(hget(hs, "reply-to"));
+  A.returnPath = parseAddr(hget(hs, "return-path").replace(/[<>]/g, "") ? "<" + hget(hs, "return-path").replace(/[<>]/g, "") + ">" : "");
+  A.to = decodeWords(hget(hs, "to")); A.cc = decodeWords(hget(hs, "cc"));
+  A.messageId = hget(hs, "message-id");
+  A.msgIdDomain = (/@([^>\s]+)>?/.exec(A.messageId) || [])[1] || "";
+  A.xmailer = hget(hs, "x-mailer") || hget(hs, "user-agent");
+  A.xorig = hget(hs, "x-originating-ip").replace(/[\[\]]/g, "") || hget(hs, "x-sender-ip");
+  A.auth = parseAuth(hs);
+  A.hops = hall(hs, "received").map(parseReceived).reverse();
+  for (let i = 1; i < A.hops.length; i++){ const a = A.hops[i-1].t, b = A.hops[i].t; A.hops[i].delay = a != null && b != null ? Math.round((b - a) / 1000) : null; }
+  A.originIP = ""; for (const h of A.hops){ const pub = h.ips.find(ip => !isPrivateIP(ip)); if (pub){ A.originIP = pub; h.origin = true; break; } }
+  if (A.xorig && !isPrivateIP(A.xorig)) A.clientIP = A.xorig;
+  A.headersRaw = hs;
+  const body = walk(root);
+  A.atts = [];
+  for (const a of body.atts){
+    const ext = (a.name.match(/\.([a-z0-9]{1,6})$/i) || [])[1]?.toLowerCase() || "";
+    const info = { name: a.name, type: a.type, size: a.bytes.length, ext, sha256: await sha256(a.bytes), real: magic(a.bytes) };
+    if (info.real === "pdf") info.pdf = await pdfInfo(a.bytes);
+    A.atts.push(info);
+  }
+  // links
+  const links = []; const seen = new Set();
+  const addLink = (href, text, where) => { href = (href || "").trim(); if (!href || /^(mailto:|cid:|tel:|data:)/i.test(href)) return; const key = href + "|" + text; if (seen.has(key)) return; seen.add(key); links.push({ href, text: (text || "").replace(/\s+/g, " ").trim().slice(0, 140), where }); };
+  for (const h of body.htmls){
+    const doc = new DOMParser().parseFromString(h, "text/html");
+    doc.querySelectorAll("a[href], area[href]").forEach(a => addLink(a.getAttribute("href"), a.textContent || a.getAttribute("title") || "", "HTML"));
+    doc.querySelectorAll("form[action]").forEach(f => addLink(f.getAttribute("action"), "(ฟอร์มส่งข้อมูล)", "ฟอร์ม"));
+    A.htmlText = (A.htmlText || "") + " " + (doc.body ? doc.body.textContent : "");
+  }
+  for (const t of body.texts) for (const m of t.matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) addLink(m[0], "", "ข้อความ");
+  for (const at of A.atts) if (at.pdf) for (const u of at.pdf.uris) addLink(u, "(ลิงก์ใน " + at.name + ")", "PDF");
+  A.links = links;
+  A.bodyText = (body.texts.join("\n") + " " + (A.htmlText || "")).replace(/\s+/g, " ").trim();
+  A.hasBody = body.texts.length + body.htmls.length + body.atts.length > 0;
+
+  /* ----- flags ----- */
+  const fromDom = A.from ? A.from.domain : "";
+  if (!A.from) flag("mid", "ไม่มี header From", "อีเมลปกติต้องมีผู้ส่งใน From");
+  if (A.from && A.from.name && /@|\.(com|net|org|co|th)\b/i.test(A.from.name)){
+    const nd = (A.from.name.match(/[a-z0-9-]+(\.[a-z0-9-]+)+/i) || [""])[0];
+    if (nd && !sameOrg(nd, fromDom)) flag("high", "ชื่อผู้ส่งแสดงโดเมนอื่น", `ชื่อที่แสดง "${A.from.name}" มีโดเมน ${nd} แต่ที่อยู่จริงคือ ${A.from.addr}`);
+  }
+  const brandText = ((A.from && A.from.name) + " " + A.subject).toLowerCase();
+  const brandHit = BRANDS.find(([b, doms]) => new RegExp("(^|[^a-z])" + b.replace(/ /g, "\\s*") + "([^a-z]|$)", "i").test(brandText) && !doms.some(d => sameOrg(d, fromDom)));
+  if (brandHit && fromDom) flag("high", "อ้างชื่อแบรนด์ แต่ส่งจากโดเมนอื่น", `กล่าวถึง "${brandHit[0]}" แต่ส่งจาก ${fromDom} ซึ่งไม่ใช่โดเมนของแบรนด์ (${brandHit[1].join(", ")})`);
+  if (FREEMAIL.includes(fromDom) && /bank|ธนาคาร|support|security|service|team|admin|billing|account|it |helpdesk|official/i.test(A.from.name + " " + A.subject))
+    flag("mid", "ใช้อีเมลฟรีแต่อ้างเป็นองค์กร", `${fromDom} เป็นบริการอีเมลฟรี องค์กรจริงมักไม่ใช้ส่งเรื่องบัญชีหรือความปลอดภัย`);
+  if (A.replyTo && fromDom && !sameOrg(A.replyTo.domain, fromDom)) flag("high", "Reply-To ไปคนละโดเมน", `ถ้ากดตอบกลับ จะส่งไป ${A.replyTo.addr} ไม่ใช่ ${A.from.addr}`);
+  if (A.returnPath && A.returnPath.domain && fromDom && !sameOrg(A.returnPath.domain, fromDom)) flag("low", "Return-Path ต่างจาก From", `ข้อความตีกลับไป ${A.returnPath.domain} พบได้ในระบบส่งอีเมลจำนวนมากที่ถูกต้อง แต่ควรดูร่วมกับข้อมูลอื่น`);
+  if (A.msgIdDomain && fromDom && !sameOrg(A.msgIdDomain, fromDom) && !/(google|outlook|prod\.outlook|mail\.gmail|amazonses|sendgrid|mailgun|mandrillapp|sparkpost)/i.test(A.msgIdDomain))
+    flag("low", "Message-ID มาจากโดเมนอื่น", `Message-ID ระบุ ${A.msgIdDomain} ไม่ตรงกับผู้ส่ง ${fromDom}`);
+  const au = A.auth;
+  const bad = r => r && /fail|softfail|permerror|temperror|none|neutral|policy/.test(r);
+  if (au.spf && bad(au.spf)) flag(au.spf === "fail" ? "high" : "mid", `SPF: ${au.spf}`, "เซิร์ฟเวอร์ที่ส่งไม่ได้รับอนุญาตให้ส่งแทนโดเมนนี้");
+  const dkimPass = au.dkim.filter(d => d.result === "pass");
+  if (au.dkim.length && !dkimPass.length) flag("mid", `DKIM: ${au.dkim[0].result}`, "ลายเซ็นดิจิทัลของอีเมลตรวจไม่ผ่าน หรือไม่มี");
+  if (au.dmarc && au.dmarc !== "pass") flag(au.dmarc === "fail" ? "high" : "mid", `DMARC: ${au.dmarc}`, "อีเมลไม่ผ่านนโยบายของโดเมนผู้ส่ง");
+  A.align = { spf: au.mailfrom ? sameOrg(au.mailfrom, fromDom) : null, dkim: dkimPass.length ? dkimPass.some(d => sameOrg(d.domain, fromDom)) : null };
+  const anyPass = au.spf === "pass" || dkimPass.length || au.dmarc === "pass";
+  if (!au.spf && !au.dkim.length && !au.dmarc) flag("low", "ไม่พบผลการยืนยันตัวตน", "ไม่มี Authentication-Results อาจเป็นเพราะคัดลอก header มาไม่ครบ");
+  if (anyPass && fromDom && au.dmarc === "pass" && FREEMAIL.includes(fromDom) === false){ /* ok */ }
+  if (anyPass && brandHit) flag("mid", "ผ่าน SPF/DKIM แต่เป็นของโดเมนผู้ส่ง ไม่ใช่ของแบรนด์", "การยืนยันตัวตนบอกแค่ว่าอีเมลมาจากโดเมนที่ระบุจริง ไม่ได้บอกว่าโดเมนนั้นน่าเชื่อถือ");
+  if (A.to && A.from && A.to.toLowerCase().includes(A.from.addr) && A.from.addr) flag("mid", "ผู้รับ (To) เป็นที่อยู่เดียวกับผู้ส่ง", "มักใช้ส่งแบบ Bcc ถึงเหยื่อจำนวนมาก โดยซ่อนรายชื่อผู้รับจริง");
+  if (/undisclosed/i.test(A.to)) flag("low", "ผู้รับถูกซ่อน (undisclosed recipients)", "ส่งถึงผู้รับหลายคนแบบ Bcc");
+  { const o = A.hops.find(h => h.origin); const heloIP = o && (/^\[?((?:\d{1,3}\.){3}\d{1,3})\]?$/.exec(o.helo) || [])[1];
+    if (heloIP && !o.ips.includes(heloIP)) flag("low", "ชื่อ HELO เป็น IP คนละตัวกับ IP ที่เชื่อมต่อจริง", `เครื่องต้นทางแนะนำตัวเป็น ${heloIP} แต่เชื่อมต่อจาก ${o.ips.join(", ")} มักพบในเครื่องที่ถูกยึดหรือสคริปต์ส่งสแปม`); }
+  for (const h of A.hops) if (h.delay != null && h.delay < -300){ flag("low", "เวลาใน Received ย้อนกลับ", "ลำดับเวลาไม่สมเหตุสมผล อาจมี header ปลอมแทรก หรือนาฬิกาเซิร์ฟเวอร์คลาดเคลื่อน"); break; }
+  const hay = (A.subject + " " + A.bodyText).toLowerCase();
+  const urg = URGENT.filter(w => hay.includes(w));
+  if (urg.length >= 2) flag("mid", "ภาษาเร่งรัดหรือขู่", `พบคำ: ${urg.slice(0, 6).join(", ")}`); else if (urg.length) flag("low", "มีคำที่พบบ่อยใน phishing", `พบคำ: ${urg.join(", ")}`);
+  // link flags
+  let deadLinks = 0;
+  for (const l of A.links){
+    const uw = unwrap(l.href); if (uw.via){ l.wrapped = l.href; l.href = uw.url; }
+    const host = hostOf(l.href); l.host = host; l.issues = [];
+    if (l.href === "#" || /^#|^javascript:/i.test(l.href)){ deadLinks++; continue; }
+    if (!host) continue;
+    const txtDom = (l.text.match(/(?:https?:\/\/)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)/i) || [])[1];
+    if (l.where === "HTML" && txtDom && /\.[a-z]{2,}$/i.test(txtDom) && !/\.(pdf|docx?|xlsx?|zip|html?|png|jpe?g)$/i.test(txtDom) && !sameOrg(txtDom, host)) l.issues.push(["high", `ข้อความแสดง ${txtDom} แต่ลิงก์จริงไป ${host}`]);
+    if (SHORTENERS.some(s => host === s || host.endsWith("." + s))) l.issues.push(["mid", "ตัวย่อ URL ซ่อนปลายทางจริง"]);
+    if (FREEHOST.some(s => host === s || host.endsWith("." + s))) l.issues.push(["mid", "บริการโฮสต์ฟรีหรือ cloud storage ที่มักถูกใช้วางหน้าหลอก"]);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) l.issues.push(["high", "ลิงก์เป็น IP ตรงๆ แทนชื่อโดเมน"]);
+    if (host.includes("xn--")) l.issues.push(["mid", "โดเมนแบบ punycode อาจใช้ตัวอักษรหน้าตาคล้ายของจริง"]);
+    if (/^[^/]*\/\/[^/]*@/.test(l.href)) l.issues.push(["high", "มี @ ใน URL ทำให้ส่วนหน้าถูกมองข้าม"]);
+    if (brandHit && l.where !== "ข้อความ" && !brandHit[1].some(d => sameOrg(d, host))) l.issues.push(["mid", `ไม่ใช่โดเมนของ ${brandHit[0]}`]);
+    if (fromDom && sameOrg(host, fromDom)) l.issues = l.issues.filter(i => i[0] !== "mid" || !i[1].startsWith("ไม่ใช่"));
+  }
+  { const seenH = new Set(); A.links = A.links.filter(l => { if (l.href === "#" || /^#|^javascript:/i.test(l.href)) return true; if (seenH.has(l.href)) return false; seenH.add(l.href); return true; }); }
+  const worstLinks = A.links.filter(l => l.issues && l.issues.length);
+  const linkHigh = worstLinks.filter(l => l.issues.some(i => i[0] === "high"));
+  if (linkHigh.length) flag("high", "ลิงก์หลอกปลายทาง", linkHigh.map(l => l.issues.find(i => i[0] === "high")[1]).slice(0, 3).join(" / "));
+  const linkMid = worstLinks.filter(l => !l.issues.some(i => i[0] === "high"));
+  if (linkMid.length) flag("mid", `ลิงก์น่าสงสัย ${linkMid.length} ลิงก์`, [...new Set(linkMid.map(l => l.host + ": " + l.issues[0][1]))].slice(0, 3).join(" / "));
+  if (deadLinks >= 3) flag("low", `ลิงก์ว่าง (#) ${deadLinks} ลิงก์`, "ลิงก์ประกอบฉากที่ไม่ได้ไปไหน พบบ่อยในอีเมลที่ลอกหน้าตาของแบรนด์");
+  // attachment flags
+  for (const a of A.atts){
+    const dbl = /\.(pdf|doc|docx|xls|xlsx|jpg|png|txt)\.[a-z0-9]{2,5}$/i.test(a.name);
+    if (dbl) flag("high", `ไฟล์แนบนามสกุลซ้อน: ${a.name}`, "ตั้งชื่อให้ดูเหมือนเอกสาร แต่นามสกุลจริงอยู่ท้ายสุด");
+    if (RISKY_EXT.high.includes(a.ext)) flag("high", `ไฟล์แนบประเภทอันตราย: ${a.name}`, `ไฟล์ .${a.ext} รันโค้ดหรือเปิดหน้าเว็บได้เมื่อเปิด`);
+    else if (RISKY_EXT.mid.includes(a.ext) && a.ext !== "pdf") flag("mid", `ไฟล์แนบที่ต้องระวัง: ${a.name}`, `ไฟล์ .${a.ext} ใช้ซ่อนมัลแวร์หรือ macro ได้`);
+    if (a.real && a.ext && !a.real.includes(a.ext) && !(a.real.startsWith("zip") && /^(docx|xlsx|pptx|zip|jar|apk)$/.test(a.ext)) && !(a.real === "jpeg" && a.ext === "jpg") && !(a.real === "html/svg" && /^(html?|svg|xhtml|shtml)$/.test(a.ext)))
+      flag("mid", `ชนิดไฟล์จริงไม่ตรงนามสกุล: ${a.name}`, `นามสกุล .${a.ext} แต่เนื้อไฟล์เป็น ${a.real}`);
+    if (a.pdf){
+      if (a.pdf.js || a.pdf.launch || a.pdf.openAction || a.pdf.aa) flag("high", `PDF มีคำสั่งอัตโนมัติ: ${a.name}`, ["JavaScript", "Launch", "OpenAction", "AA"].filter((k, i) => [a.pdf.js, a.pdf.launch, a.pdf.openAction, a.pdf.aa][i]).join(", "));
+      if (a.pdf.embedded) flag("mid", `PDF มีไฟล์ฝังอยู่ข้างใน: ${a.name}`, "อาจซ่อนไฟล์อันตรายไว้ใน PDF");
+      if (a.pdf.uris.length) flag(a.pdf.pages <= 2 ? "mid" : "low", `PDF มีลิงก์ ${a.pdf.uris.length} ลิงก์`, "PDF สั้นๆ ที่ให้กดลิงก์เป็นรูปแบบที่พบบ่อยในการหลอกให้ดาวน์โหลดมัลแวร์หรือกรอกรหัส");
+    }
+  }
+  A.flags.sort((a, b) => ({ high: 0, mid: 1, low: 2 })[a.sev] - ({ high: 0, mid: 1, low: 2 })[b.sev]);
+  A.level = A.score >= 60 ? "high" : A.score >= 25 ? "mid" : "low";
+  return A;
+}
+
+/* ---------- rendering ---------- */
+const LEVEL = { high: ["ความเสี่ยงสูง", "lv-high", "var(--fail)"], mid: ["น่าสงสัย", "lv-mid", "var(--warn)"], low: ["ไม่พบสัญญาณชัดเจน", "lv-low", "var(--pass)"] };
+const SEVTXT = { high: "สูง", mid: "กลาง", low: "ต่ำ" };
+function authTag(r){ if (!r) return el("span", { class: "tag t-none" }, "ไม่พบ"); return el("span", { class: "tag " + (r === "pass" ? "t-pass" : /fail/.test(r) ? "t-fail" : "t-warn") }, r); }
+function lookups(kind, v){
+  const L = [];
+  if (kind === "ip"){ L.push(["AbuseIPDB", "https://www.abuseipdb.com/check/" + encodeURIComponent(v)], ["VirusTotal", "https://www.virustotal.com/gui/ip-address/" + encodeURIComponent(v)]); }
+  if (kind === "domain"){ L.push(["urlscan", "https://urlscan.io/domain/" + encodeURIComponent(v)], ["VirusTotal", "https://www.virustotal.com/gui/domain/" + encodeURIComponent(v)]); }
+  if (kind === "hash"){ L.push(["VirusTotal", "https://www.virustotal.com/gui/file/" + v]); }
+  return el("span", { class: "lookups" }, L.map(([n, u]) => el("a", { href: u, target: "_blank", rel: "noopener noreferrer", title: "เปิดในแท็บใหม่ ส่งเฉพาะค่านี้ไปค้นหา" }, n)));
+}
+function panel(title, sub, ...kids){ return el("section", { class: "panel" }, el("h3", null, title), sub ? el("p", { class: "sub" }, sub) : null, ...kids); }
+
+function render(A){
+  const S = $("#summary"); S.replaceChildren();
+  const [lt, lc, color] = LEVEL[A.level];
+  S.append(
+    el("div", { class: "level " + lc }, el("span", { class: "dot", "aria-hidden": "true" }), el("strong", null, lt)),
+    el("div", { class: "meter", role: "img", "aria-label": `คะแนนความเสี่ยง ${Math.min(A.score, 100)} จาก 100` }, el("span", { style: `width:${Math.min(A.score, 100)}%;background:${color}` })),
+    el("p", { class: "note" }, `คะแนน ${Math.min(A.score, 100)}/100 จากสัญญาณ ${A.flags.length} ข้อ ใช้คัดกรองเบื้องต้นเท่านั้น`),
+    A.flags.length ? el("ul", { class: "flags" }, A.flags.map(f => el("li", { class: "f-" + f.sev }, el("b", null, f.title), f.why))) : el("p", { class: "empty" }, "ไม่พบสัญญาณผิดปกติจากกฎที่มี แต่ยังควรตรวจลิงก์และผู้ส่งด้วยตัวเอง"),
+    el("div", { class: "exp" },
+      el("button", { id: "copyMd" }, "คัดลอกรายงาน Markdown"),
+      el("button", { id: "dlMd", class: "ghost" }, "ดาวน์โหลดรายงาน .md"))
+  );
+  $("#copyMd").onclick = async () => { const md = toMarkdown(A); try { await navigator.clipboard.writeText(md); setStatus("คัดลอกรายงานแล้ว"); } catch { setStatus("คัดลอกไม่ได้ ใช้ปุ่มดาวน์โหลดแทน", true); } };
+  $("#dlMd").onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([toMarkdown(A)], { type: "text/markdown" })), download: "email-analysis.md" }); document.body.append(a); a.click(); a.remove(); setStatus("ดาวน์โหลดรายงานแล้ว"); };
+
+  const D = $("#detail"); D.replaceChildren();
+  const fromDom = A.from ? A.from.domain : "";
+  const idRow = (label, addr, cmp) => {
+    if (!addr) return el("tr", null, el("th", null, label), el("td", { class: "empty" }, "—"));
+    const diff = cmp && fromDom && addr.domain && !sameOrg(addr.domain, fromDom);
+    return el("tr", null, el("th", null, label), el("td", { class: "mono" }, addr.raw, diff ? [" ", el("span", { class: "tag t-warn" }, "ต่างจาก From")] : null));
+  };
+  D.append(panel("ใครเป็นผู้ส่ง", "เทียบที่อยู่ในแต่ละ header ผู้ส่งปลอมมักให้ชื่อที่แสดงดูน่าเชื่อ แต่ที่อยู่จริง ที่อยู่ตอบกลับ หรือที่อยู่ตีกลับไปคนละที่",
+    el("table", null, el("tbody", null,
+      el("tr", null, el("th", null, "Subject"), el("td", null, A.subject || "—")),
+      el("tr", null, el("th", null, "Date"), el("td", { class: "mono" }, A.date || "—")),
+      idRow("From", A.from), idRow("Reply-To", A.replyTo, true), idRow("Return-Path", A.returnPath, true), idRow("Sender", A.sender, true),
+      el("tr", null, el("th", null, "To"), el("td", { class: "mono" }, A.to || "—")),
+      A.cc ? el("tr", null, el("th", null, "Cc"), el("td", { class: "mono" }, A.cc)) : null,
+      el("tr", null, el("th", null, "Message-ID"), el("td", { class: "mono" }, A.messageId || "—")),
+      A.xmailer ? el("tr", null, el("th", null, "X-Mailer"), el("td", { class: "mono" }, A.xmailer)) : null
+    ))));
+
+  const au = A.auth;
+  const alignTxt = (ok, what, dom) => ok == null ? null : el("div", null, el("span", { class: "tag " + (ok ? "t-pass" : "t-warn") }, ok ? "ตรงกัน" : "ไม่ตรง"), ` ${what} (${dom}) ${ok ? "ตรงกับ" : "ไม่ตรงกับ"}โดเมน From (${fromDom || "?"})`);
+  D.append(panel("การยืนยันตัวตนของผู้ส่ง", "SPF ตรวจว่าเซิร์ฟเวอร์ได้รับอนุญาตให้ส่ง DKIM ตรวจลายเซ็นดิจิทัล DMARC ตรวจว่าทั้งสองอย่างผูกกับโดเมนใน From ผ่านหมดไม่ได้แปลว่าปลอดภัย ถ้าเป็นโดเมนของคนร้ายเอง",
+    el("div", { class: "auth" },
+      el("div", { class: "box" }, el("h4", null, "SPF", authTag(au.spf)), el("p", null, au.mailfrom ? "envelope: " + au.mailfrom : "ไม่พบโดเมน envelope")),
+      el("div", { class: "box" }, el("h4", null, "DKIM", authTag(au.dkim[0] && au.dkim[0].result)), el("p", null, au.dkim.length ? au.dkim.map(d => `${d.result}: ${d.domain || "?"}`).join(", ") : au.dkimDomains.length ? "มีลายเซ็นจาก " + au.dkimDomains.map(d => d.d).join(", ") + " (ไม่พบผลตรวจ)" : "ไม่พบลายเซ็น")),
+      el("div", { class: "box" }, el("h4", null, "DMARC", authTag(au.dmarc)), el("p", null, au.dmarcFrom ? "header.from: " + au.dmarcFrom : ""), au.dmarcAction ? el("p", null, "action: " + au.dmarcAction) : null)
+    ),
+    el("div", { class: "align" }, alignTxt(A.align.spf, "SPF", au.mailfrom), alignTxt(A.align.dkim, "DKIM", (au.dkim.find(d => d.result === "pass") || {}).domain)),
+    au.rawAR.length ? el("details", null, el("summary", null, "ดู Authentication-Results ดิบ"), el("pre", { class: "raw" }, au.rawAR.join("\n\n"))) : null
+  ));
+
+  const route = el("ol", { class: "route" });
+  A.hops.forEach((h, i) => {
+    route.append(el("li", { class: h.origin ? "origin" : null },
+      el("div", { class: "hop-title" }, `${i + 1}. ${h.helo || "(ไม่ระบุ)"}`, h.by ? ` ส่งต่อให้ ${h.by}` : ""),
+      el("div", { class: "hop-meta" }, h.ips.length ? h.ips.map(ip => [el("span", { class: "mono" }, ip + (isPrivateIP(ip) ? " (ภายใน)" : "")), " ", isPrivateIP(ip) ? null : lookups("ip", ip), " "]) : "ไม่พบ IP", h.with ? ` ผ่าน ${h.with}` : ""),
+      el("div", { class: "hop-meta" }, h.date || "ไม่มีเวลา", h.delay != null && Math.abs(h.delay) >= 60 ? el("span", { class: "delay" }, `  รอ ${fmtDelay(h.delay)}`) : null),
+      h.origin ? el("div", { class: "hop-meta" }, el("b", null, "IP ต้นทางที่น่าจะเป็น")) : null
+    ));
+  });
+  D.append(panel("เส้นทางที่อีเมลเดินทาง", "อ่านจาก Received ล่างขึ้นบน จุดแรกคือเครื่องที่ส่งออกมา จุดสุดท้ายคือกล่องจดหมายผู้รับ header ด้านล่างสุดปลอมแปลงได้ง่ายที่สุด",
+    A.hops.length ? route : el("p", { class: "empty" }, "ไม่พบ header Received"),
+    A.clientIP ? el("p", { class: "sub" }, "X-Originating-IP: ", el("span", { class: "mono" }, A.clientIP), " ", lookups("ip", A.clientIP)) : null));
+
+  if (A.hasBody || A.links.length){
+    const rows = A.links.filter(l => l.href !== "#").map(l => el("tr", null,
+      el("td", null, l.text || el("span", { class: "empty" }, "(ไม่มีข้อความ)"), el("div", { class: "hop-meta" }, l.where)),
+      el("td", { class: "mono" }, defang(l.href), l.wrapped ? el("div", { class: "hop-meta" }, "ถอดออกจากลิงก์ที่ระบบความปลอดภัยอีเมลห่อไว้ (เช่น Safe Links)") : null, el("div", null, l.host ? lookups("domain", l.host) : null)),
+      el("td", null, l.issues && l.issues.length ? l.issues.map(i => el("div", null, el("span", { class: "tag " + (i[0] === "high" ? "t-fail" : "t-warn") }, SEVTXT[i[0]]), " ", i[1])) : el("span", { class: "tag t-none" }, "ไม่พบจุดผิดปกติ"))
+    ));
+    D.append(panel("ลิงก์ในอีเมล", "เทียบข้อความที่ผู้รับเห็นกับปลายทางจริง ลิงก์แสดงแบบ defang (hxxp, [.]) เพื่อกันคลิกพลาด",
+      rows.length ? el("table", null, el("thead", null, el("tr", null, el("th", null, "ข้อความที่เห็น"), el("th", null, "ปลายทางจริง"), el("th", null, "ข้อสังเกต"))), el("tbody", null, rows)) : el("p", { class: "empty" }, "ไม่พบลิงก์")));
+    D.append(panel("ไฟล์แนบ", "ตรวจจากเนื้อไฟล์โดยไม่เปิด คำนวณ SHA-256 ไว้ค้นหาใน VirusTotal",
+      A.atts.length ? el("table", null, el("thead", null, el("tr", null, el("th", null, "ไฟล์"), el("th", null, "ชนิด"), el("th", null, "SHA-256"))), el("tbody", null, A.atts.map(a => el("tr", null,
+        el("td", null, a.name, el("div", { class: "hop-meta" }, fmtSize(a.size))),
+        el("td", null, a.type, a.real ? el("div", { class: "hop-meta" }, "เนื้อไฟล์: " + a.real) : null,
+          a.pdf ? el("div", { class: "hop-meta" }, `PDF ${a.pdf.pages} หน้า, ลิงก์ ${a.pdf.uris.length}, JavaScript ${a.pdf.js ? "มี" : "ไม่มี"}${a.pdf.producer ? ", สร้างด้วย " + a.pdf.producer : ""}`) : null),
+        el("td", { class: "mono" }, a.sha256, el("div", null, lookups("hash", a.sha256))))))) : el("p", { class: "empty" }, "ไม่มีไฟล์แนบ")));
+  } else {
+    D.append(panel("เนื้อหาและไฟล์แนบ", null, el("p", { class: "empty" }, "วางมาเฉพาะ header จึงไม่ได้ตรวจลิงก์และไฟล์แนบ ถ้าต้องการตรวจส่วนนี้ด้วย ให้ใช้ไฟล์ .eml หรือ source ทั้งฉบับ")));
+  }
+  const iocs = collectIOCs(A);
+  D.append(panel("IOC สำหรับรายงาน", "ค่าที่ใช้ค้นหาและบล็อกต่อ แสดงแบบ defang แล้ว",
+    el("pre", { class: "raw" }, iocs.map(i => `${i[0]}\t${i[0] === "SHA256" ? i[1] : defang(i[1])}`).join("\n") || "ไม่พบ"),
+    el("details", null, el("summary", null, `ดู header ทั้งหมด (${A.headersRaw.length})`), el("pre", { class: "raw" }, A.headersRaw.map(h => h.name + ": " + h.value).join("\n")))));
+  $("#results").classList.add("on");
+  $("#results").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+const fmtDelay = s => { const a = Math.abs(s); const t = a >= 3600 ? (a / 3600).toFixed(1) + " ชม." : a >= 60 ? Math.round(a / 60) + " นาที" : a + " วินาที"; return s < 0 ? "ย้อนเวลา " + t : t; };
+const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " bytes";
+function collectIOCs(A){
+  const out = []; const add = (t, v) => { if (v && !out.some(o => o[0] === t && o[1] === v)) out.push([t, v]); };
+  if (A.from) add("Sender", A.from.addr); if (A.replyTo) add("Reply-To", A.replyTo.addr);
+  if (A.originIP) add("IP", A.originIP); if (A.clientIP) add("IP", A.clientIP);
+  for (const l of A.links) if (l.host && (l.issues && l.issues.length)) { add("URL", l.href); add("Domain", l.host); }
+  for (const a of A.atts) add("SHA256", a.sha256);
+  return out;
+}
+function toMarkdown(A){
+  const lv = { high: "Malicious (likely)", mid: "Suspicious", low: "No strong indicators" }[A.level];
+  const L = [];
+  L.push(`# Email analysis: ${A.subject || "(no subject)"}`, "", `- Tool verdict: **${lv}** (score ${Math.min(A.score, 100)}/100). Analyst must confirm.`, `- Generated: ${new Date().toISOString()} by Email Header Analyzer`, "");
+  L.push("## Header Analysis", "| Field | Value |", "|---|---|");
+  for (const [k, v] of [["Subject", A.subject], ["Date", A.date], ["From", A.from && A.from.raw], ["Reply-To", A.replyTo && A.replyTo.raw], ["Return-Path", A.returnPath && A.returnPath.raw], ["To", A.to], ["Message-ID", A.messageId], ["Originating IP", A.originIP]]) L.push(`| ${k} | ${esc(k === "Subject" || k === "Date" ? (v || "—") : defang(v || "—"))} |`);
+  const au = A.auth;
+  L.push("", "## Authentication", `- SPF: ${au.spf || "not found"}${au.mailfrom ? ` (envelope ${defang(au.mailfrom)}, aligned with From: ${A.align.spf ? "yes" : "no"})` : ""}`,
+    `- DKIM: ${au.dkim.length ? au.dkim.map(d => d.result + " " + defang(d.domain)).join(", ") : "not found"}${A.align.dkim != null ? ` (aligned with From: ${A.align.dkim ? "yes" : "no"})` : ""}`,
+    `- DMARC: ${au.dmarc || "not found"}`);
+  L.push("", "## Delivery path (oldest first)", "| # | From (HELO) | IPs | By | Time |", "|---|---|---|---|---|");
+  A.hops.forEach((h, i) => L.push(`| ${i + 1} | ${esc(defang(h.helo || "—"))} | ${esc(h.ips.map(defang).join(", ") || "—")} | ${esc(defang(h.by || "—"))} | ${esc(h.date || "—")} |`));
+  if (A.links.length){ L.push("", "## Links", "| Displayed text | Real destination | Notes |", "|---|---|---|"); for (const l of A.links.filter(l => l.href !== "#")) L.push(`| ${esc(l.text || "—")} | ${esc(defang(l.href))} | ${esc((l.issues || []).map(i => i[1]).join("; ") || "—")} |`); }
+  if (A.atts.length){ L.push("", "## Attachments", "| Name | Type | Size | SHA-256 |", "|---|---|---|---|"); for (const a of A.atts) L.push(`| ${esc(a.name)} | ${esc(a.type)}${a.real ? " (content: " + a.real + ")" : ""} | ${a.size} | \`${a.sha256}\` |`); }
+  L.push("", "## Indicators found by the tool"); if (A.flags.length) for (const f of A.flags) L.push(`- [${f.sev}] ${f.title}: ${f.why}`); else L.push("- None");
+  L.push("", "## IOCs", "| Type | Value |", "|---|---|"); for (const i of collectIOCs(A)) L.push(`| ${i[0]} | \`${i[0] === "SHA256" ? i[1] : defang(i[1])}\` |`);
+  L.push("", "## Analyst verdict and actions", "- Verdict: <fill in>", "- Actions: <block sender/domain/URL, purge from mailboxes, reset credentials if clicked, notify users>", "");
+  return L.join("\n");
+}
+
+/* ---------- wiring ---------- */
+function setStatus(t, err){ const s = $("#status"); s.textContent = t; s.className = "status" + (err ? " err" : ""); }
+let fileBin = null, fileName = "";
+async function run(){
+  const txt = $("#raw").value;
+  let bin = fileBin && txt === "[ไฟล์: " + fileName + "]" ? fileBin : bytesToBin(new TextEncoder().encode(txt));
+  if (!bin.trim()){ setStatus("วาง header หรือเลือกไฟล์ .eml ก่อน", true); return; }
+  $("#go").disabled = true; setStatus("กำลังตรวจ...");
+  try { const A = await analyze(bin); render(A); setStatus(`ตรวจเสร็จ พบสัญญาณ ${A.flags.length} ข้อ`); }
+  catch (e){ setStatus(e.message || "อ่านอีเมลนี้ไม่ได้", true); }
+  finally { $("#go").disabled = false; }
+}
+function loadFile(f){
+  if (!f) return; if (f.size > 25 * 1048576){ setStatus("ไฟล์ใหญ่เกิน 25 MB", true); return; }
+  const r = new FileReader();
+  r.onload = () => { fileBin = bytesToBin(new Uint8Array(r.result)); fileName = f.name; $("#raw").value = "[ไฟล์: " + f.name + "]"; run(); };
+  r.onerror = () => setStatus("เปิดไฟล์ไม่ได้", true);
+  r.readAsArrayBuffer(f);
+}
+$("#go").onclick = run;
+$("#clear").onclick = () => { $("#raw").value = ""; fileBin = null; $("#results").classList.remove("on"); setStatus(""); $("#raw").focus(); };
+$("#raw").addEventListener("input", () => { fileBin = null; });
+const drop = $("#drop");
+drop.onclick = () => $("#file").click();
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); $("#file").click(); } };
+$("#file").onchange = e => loadFile(e.target.files[0]);
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); if (t === "drop" || e.target === drop) drop.classList.remove("over"); }));
+document.addEventListener("drop", e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+/* Demo: a fictional email using reserved example domains and documentation IP ranges (RFC 2606 / RFC 5737) */
+const DEMO = [
+"Received: from mx.recipient.example (10.20.0.5) by mbox.recipient.example with SMTP; Tue, 15 Dec 2026 09:14:52 +0000",
+"Received: from relay.mailer.example.org (relay.mailer.example.org [198.51.100.23]) by mx.recipient.example with ESMTPS id 4XyZ; Tue, 15 Dec 2026 09:14:50 +0000",
+"Received: from WIN-8KQ2 (unknown [203.0.113.77]) by relay.mailer.example.org with ESMTPA; Tue, 15 Dec 2026 09:02:11 +0000",
+"Authentication-Results: mx.recipient.example; spf=pass (sender IP is 198.51.100.23) smtp.mailfrom=mailer.example.org; dkim=pass header.d=mailer.example.org; dmarc=fail action=quarantine header.from=paypal-secure.example.net",
+"Return-Path: <bounce-7781@mailer.example.org>",
+"From: \"PayPal Security\" <service@paypal-secure.example.net>",
+"Reply-To: <help-desk@another-domain.example>",
+"To: <service@paypal-secure.example.net>",
+"Subject: =?UTF-8?B?4Lia4Lix4LiN4LiK4Li14LiC4Lit4LiH4LiE4Li44LiT4LiW4Li54LiB4Lij4Liw4LiH4Lix4Lia?= - Action required",
+"Date: Tue, 15 Dec 2026 09:02:09 +0000",
+"Message-ID: <20261215090209.1234@WIN-8KQ2>",
+"MIME-Version: 1.0",
+"Content-Type: multipart/mixed; boundary=\"b1\"",
+"",
+"--b1",
+"Content-Type: text/html; charset=utf-8",
+"Content-Transfer-Encoding: quoted-printable",
+"",
+"<p>Your account has been suspended. Please verify your identity within 24 hours.</p>",
+"<p><a href=3D\"https://login-check.web.core.windows.net/pp/\">https://www.paypal.com/signin</a></p>",
+"<p><a href=3D\"#\">Help</a> <a href=3D\"#\">Privacy</a> <a href=3D\"#\">Legal</a></p>",
+"--b1",
+"Content-Type: text/html; name=\"Invoice.pdf.html\"",
+"Content-Disposition: attachment; filename=\"Invoice.pdf.html\"",
+"Content-Transfer-Encoding: base64",
+"",
+"PGh0bWw+PGJvZHk+RGVtbyBhdHRhY2htZW50IC0gaGFybWxlc3M8L2JvZHk+PC9odG1sPgo=",
+"--b1--",
+""].join("\r\n");
+$("#demo").onclick = () => { $("#raw").value = DEMO; fileBin = null; run(); };
+</script>
+</body>
+</html>
