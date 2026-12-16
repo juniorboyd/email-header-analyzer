@@ -9,105 +9,112 @@
 <meta name="description" content="เครื่องมือตรวจ header และไฟล์ .eml หาสัญญาณ phishing ทำงานในเบราว์เซอร์ทั้งหมด ไม่ส่งข้อมูลออก">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --paper:#EEF1F4; --card:#FFFFFF; --ink:#14213D; --muted:#56657B; --line:#D3DAE3;
-  --airred:#C62F3B; --airblue:#22509E;
-  --pass:#1C7A4E; --pass-bg:#E3F2EA; --warn:#A8620A; --warn-bg:#FBF0DE; --fail:#C62F3B; --fail-bg:#FBE6E7; --info-bg:#E8EEF7;
-  --sans:"IBM Plex Sans Thai",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --paper:#E6EAEE; --slip:#FFFFFF; --ink:#1B2433; --muted:#5D6776; --hair:#C7CED8; --tint:#F3F5F8;
+  --airred:#B3262E; --airblue:#1F4E99;
+  --high:#B3262E; --mid:#A35F00; --low:#1F4E99; --ok:#1F6B45;
+  --sans:"Sarabun",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--sans)}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--sans)}
 a{color:var(--airblue)}
 :focus-visible{outline:3px solid var(--airblue);outline-offset:2px}
 .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
-header.top{padding:36px 0 20px}
-header.top h1{font-size:40px;line-height:1.15;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
-header.top p{margin:0;color:var(--muted);max-width:62ch}
+header.top{padding:40px 0 8px;display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
+header.top h1{font-size:46px;line-height:1.05;margin:0 0 10px;font-weight:800}
+header.top p{margin:0;color:var(--muted);max-width:58ch}
+.postmark-hero{width:116px;height:116px;border-radius:50%;border:3px solid var(--airblue);color:var(--airblue);display:grid;place-items:center;text-align:center;font:600 12px/1.25 var(--mono);transform:rotate(-12deg);opacity:.85;position:relative}
+.postmark-hero::after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid var(--airblue)}
+.postmark-hero b{display:block;font:800 18px/1.1 var(--sans)}
 
-/* The envelope: the one bold element */
-.envelope{position:relative;background:var(--card);border-radius:6px;padding:10px;margin:18px 0 28px;
-  background-image:repeating-linear-gradient(135deg,var(--airred) 0 18px,#fff 18px 28px,var(--airblue) 28px 46px,#fff 46px 56px)}
-.envelope-inner{background:var(--card);border-radius:3px;padding:22px}
-.env-head{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
-.env-head h2{margin:0;font-size:20px}
-.env-head .privacy{font-size:14px;color:var(--muted)}
-textarea{width:100%;min-height:210px;resize:vertical;border:1px solid var(--line);border-radius:4px;padding:12px;font:13px/1.5 var(--mono);color:var(--ink);background:#FAFBFC}
-.drop{border:2px dashed var(--line);border-radius:4px;padding:14px;text-align:center;color:var(--muted);margin-top:10px;font-size:15px}
-.drop.over{border-color:var(--airblue);background:var(--info-bg);color:var(--ink)}
+.envelope{padding:9px;margin:22px 0 30px;background-image:repeating-linear-gradient(135deg,var(--airred) 0 16px,#fff 16px 24px,var(--airblue) 24px 40px,#fff 40px 48px)}
+.envelope-inner{background:var(--slip);padding:22px 24px}
+.env-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.env-head h2{margin:0;font-size:22px;font-weight:700}
+.env-head .privacy{font-size:15px;color:var(--ok);font-weight:600}
+textarea{width:100%;min-height:200px;resize:vertical;border:1.5px solid var(--ink);border-radius:0;padding:12px;font:13px/1.5 var(--mono);color:var(--ink);background:var(--tint)}
+.drop{border:1.5px dashed var(--muted);padding:14px;text-align:center;color:var(--muted);margin-top:10px;font-size:16px;cursor:pointer}
+.drop.over{border-color:var(--airblue);border-style:solid;color:var(--ink);background:var(--tint)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
-button,.btn{font:600 15px/1 var(--sans);border-radius:4px;padding:11px 16px;border:1px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+button{font:700 16px/1 var(--sans);border-radius:0;padding:12px 18px;border:1.5px solid var(--ink);background:var(--ink);color:#fff;cursor:pointer}
+button:hover{background:#2C3A52}
 button.ghost{background:transparent;color:var(--ink)}
+button.ghost:hover{background:var(--tint)}
 button:disabled{opacity:.5;cursor:not-allowed}
-.status{font-size:14px;color:var(--muted)}
-.status.err{color:var(--fail)}
+.status{font-size:15px;color:var(--muted)}
+.status.err{color:var(--high);font-weight:600}
 
-/* Results */
-#results{display:none;grid-template-columns:330px 1fr;gap:24px;align-items:start;padding-bottom:60px}
+#results{display:none;grid-template-columns:340px 1fr;gap:26px;align-items:start;padding-bottom:60px}
 #results.on{display:grid}
-aside.summary{position:sticky;top:16px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px}
-.level{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-.level .dot{width:18px;height:18px;border-radius:50%}
-.level strong{font-size:24px}
-.lv-high .dot{background:var(--fail)} .lv-mid .dot{background:var(--warn)} .lv-low .dot{background:var(--pass)}
-.meter{height:8px;background:var(--paper);border-radius:4px;overflow:hidden;margin:10px 0 4px}
-.meter span{display:block;height:100%}
-.summary .note{font-size:13px;color:var(--muted);margin:4px 0 14px}
-.flags{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
-.flags li{font-size:14px;line-height:1.45;padding:8px 10px;border-radius:4px;border-left:4px solid}
-.flags li.f-high{background:var(--fail-bg);border-color:var(--fail)}
-.flags li.f-mid{background:var(--warn-bg);border-color:var(--warn)}
-.flags li.f-low{background:var(--info-bg);border-color:var(--airblue)}
-.flags li b{display:block}
-.summary .exp{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+aside.summary{position:sticky;top:16px;background:var(--slip);border:1.5px solid var(--ink);padding:22px 20px}
+.stamp{display:inline-block;margin:4px 0 18px 6px;padding:8px 16px 6px;border:5px double currentColor;font:800 28px/1.1 var(--sans);transform:rotate(-5deg);opacity:.9;mix-blend-mode:multiply}
+.stamp small{display:block;font:600 12px/1.3 var(--mono);margin-top:3px}
+.stamp.s-high{color:var(--high)} .stamp.s-mid{color:var(--mid)} .stamp.s-low{color:var(--ok)}
+.summary .note{font-size:14px;color:var(--muted);margin:0 0 10px}
+.flags{list-style:none;padding:0;margin:0;border-top:1.5px solid var(--ink)}
+.flags li{position:relative;padding:10px 0 10px 22px;font-size:15px;line-height:1.45;border-bottom:1px solid var(--hair)}
+.flags li::before{content:"";position:absolute;left:2px;top:16px;width:10px;height:10px}
+.flags li.f-high::before{background:var(--high)}
+.flags li.f-mid::before{background:var(--mid)}
+.flags li.f-low::before{border:2px solid var(--low)}
+.flags li b{display:block;font-weight:700}
+.summary .exp{margin-top:18px;display:flex;flex-direction:column;gap:8px}
 
-section.panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:20px;margin-bottom:18px}
-section.panel h3{margin:0 0 4px;font-size:20px}
-section.panel .sub{margin:0 0 14px;color:var(--muted);font-size:14px;max-width:70ch}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--muted);white-space:nowrap}
+section.panel{background:var(--slip);border:1.5px solid var(--ink);padding:0 20px 18px;margin-bottom:20px}
+section.panel h3{margin:0 -20px 12px;padding:10px 20px;border-bottom:1.5px solid var(--ink);font-size:19px;font-weight:700;background:var(--tint)}
+section.panel .sub{margin:0 0 14px;color:var(--muted);font-size:15px;max-width:72ch}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--hair);vertical-align:top}
+th{font-weight:600;color:var(--muted);white-space:nowrap;width:1%}
+thead th{color:var(--ink);border-bottom:1.5px solid var(--ink)}
 td.mono,.mono{font-family:var(--mono);font-size:13px;word-break:break-all}
-.tag{display:inline-block;font:600 12px/1 var(--sans);padding:4px 7px;border-radius:3px;white-space:nowrap}
-.t-pass{background:var(--pass-bg);color:var(--pass)} .t-fail{background:var(--fail-bg);color:var(--fail)}
-.t-warn{background:var(--warn-bg);color:var(--warn)} .t-none{background:var(--paper);color:var(--muted)}
-.auth{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.auth .box{border:1px solid var(--line);border-radius:4px;padding:12px}
-.auth .box h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+.tag{display:inline-block;font:700 12px/1 var(--sans);padding:3px 6px;border:1.5px solid currentColor;white-space:nowrap}
+.t-pass{color:var(--ok)} .t-fail{color:var(--high)} .t-warn{color:var(--mid)} .t-none{color:var(--muted)}
+.auth{display:grid;grid-template-columns:repeat(3,1fr);border:1.5px solid var(--ink)}
+.auth .box{padding:12px 14px;border-right:1px solid var(--hair)}
+.auth .box:last-child{border-right:0}
+.auth .box h4{margin:0 0 6px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
 .auth .box p{margin:2px 0;font-size:13px;color:var(--muted);word-break:break-all}
-.align{margin-top:12px;font-size:14px}
+.align{margin-top:12px;font-size:15px;display:flex;flex-direction:column;gap:4px}
 
-/* Route: postmarks along a line */
-ol.route{list-style:none;margin:0;padding:0 0 0 30px;position:relative}
-ol.route::before{content:"";position:absolute;left:11px;top:8px;bottom:8px;border-left:2px dashed var(--line)}
-ol.route li{position:relative;padding:0 0 16px}
-ol.route li::before{content:"";position:absolute;left:-26px;top:5px;width:14px;height:14px;border-radius:50%;background:var(--card);border:3px solid var(--airblue)}
-ol.route li.origin::before{border-color:var(--airred);background:var(--airred)}
-.hop-title{font-weight:600;font-size:15px}
-.hop-meta{font-size:13px;color:var(--muted)}
-.delay{font-size:12px;color:var(--warn);font-weight:600}
-.empty{color:var(--muted);font-size:14px;margin:0}
-.lookups a{font-size:12px;margin-right:8px;white-space:nowrap}
-details{margin-top:10px}
-summary{cursor:pointer;color:var(--airblue);font-weight:600;font-size:14px}
-pre.raw{white-space:pre-wrap;word-break:break-all;font:12px/1.5 var(--mono);background:#FAFBFC;border:1px solid var(--line);border-radius:4px;padding:10px;max-height:360px;overflow:auto}
-footer{color:var(--muted);font-size:13px;padding:20px 0 40px;border-top:1px solid var(--line)}
+ol.route{list-style:none;margin:0;padding:0}
+ol.route li{display:grid;grid-template-columns:78px 1fr;gap:16px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--hair)}
+ol.route li:last-child{border-bottom:0}
+.pm{width:72px;height:72px;border-radius:50%;border:2.5px solid var(--airblue);color:var(--airblue);display:grid;place-items:center;text-align:center;font:600 11px/1.2 var(--mono);transform:rotate(-8deg);position:relative}
+.pm::after{content:"";position:absolute;inset:5px;border-radius:50%;border:1px solid currentColor}
+.pm b{display:block;font:800 18px/1 var(--sans)}
+ol.route li.origin .pm{color:var(--airred);border-color:var(--airred)}
+.hop-title{font-weight:700;font-size:16px}
+.hop-meta{font-size:14px;color:var(--muted)}
+.delay{font-size:13px;color:var(--mid);font-weight:700}
+.empty{color:var(--muted);font-size:15px;margin:0}
+.lookups a{font-size:13px;margin-right:8px;white-space:nowrap}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--airblue);font-weight:600;font-size:15px}
+pre.raw{white-space:pre-wrap;word-break:break-all;font:12px/1.5 var(--mono);background:var(--tint);border:1px solid var(--hair);padding:10px;max-height:360px;overflow:auto}
+footer{color:var(--muted);font-size:14px;padding:20px 0 40px;border-top:1.5px solid var(--ink)}
 @media (max-width:900px){
   #results{grid-template-columns:1fr}
   aside.summary{position:static}
   .auth{grid-template-columns:1fr}
-  header.top h1{font-size:32px}
+  .auth .box{border-right:0;border-bottom:1px solid var(--hair)}
+  header.top{grid-template-columns:1fr}
+  .postmark-hero{display:none}
+  header.top h1{font-size:34px}
 }
-@media (prefers-reduced-motion:no-preference){ .meter span{transition:width .5s ease-out} }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>ตรวจหัวอีเมลหา phishing</h1>
-    <p>วาง header หรือลากไฟล์ .eml มาวาง แล้วดูว่าอีเมลมาจากไหนจริง ผ่านการยืนยันตัวตนไหม ลิงก์พาไปที่ใด และมีสัญญาณหลอกลวงอะไรบ้าง</p>
+    <div>
+      <h1>ตรวจหัวอีเมลหา phishing</h1>
+      <p>วาง header หรือลากไฟล์ .eml มาวาง แล้วดูว่าอีเมลมาจากไหนจริง ผ่านการยืนยันตัวตนไหม ลิงก์พาไปที่ใด และมีสัญญาณหลอกลวงอะไรบ้าง</p>
+    </div>
+    <div class="postmark-hero" aria-hidden="true"><span><b>ตรวจแล้ว</b>EMAIL<br>HEADER</span></div>
   </header>
 
   <div class="envelope">
@@ -468,7 +475,7 @@ async function analyze(bin){
 }
 
 /* ---------- rendering ---------- */
-const LEVEL = { high: ["ความเสี่ยงสูง", "lv-high", "var(--fail)"], mid: ["น่าสงสัย", "lv-mid", "var(--warn)"], low: ["ไม่พบสัญญาณชัดเจน", "lv-low", "var(--pass)"] };
+const LEVEL = { high: ["เสี่ยงสูง"], mid: ["น่าสงสัย"], low: ["ไม่พบสัญญาณชัด"] };
 const SEVTXT = { high: "สูง", mid: "กลาง", low: "ต่ำ" };
 function authTag(r){ if (!r) return el("span", { class: "tag t-none" }, "ไม่พบ"); return el("span", { class: "tag " + (r === "pass" ? "t-pass" : /fail/.test(r) ? "t-fail" : "t-warn") }, r); }
 function lookups(kind, v){
@@ -482,11 +489,10 @@ function panel(title, sub, ...kids){ return el("section", { class: "panel" }, el
 
 function render(A){
   const S = $("#summary"); S.replaceChildren();
-  const [lt, lc, color] = LEVEL[A.level];
+  const [lt] = LEVEL[A.level];
   S.append(
-    el("div", { class: "level " + lc }, el("span", { class: "dot", "aria-hidden": "true" }), el("strong", null, lt)),
-    el("div", { class: "meter", role: "img", "aria-label": `คะแนนความเสี่ยง ${Math.min(A.score, 100)} จาก 100` }, el("span", { style: `width:${Math.min(A.score, 100)}%;background:${color}` })),
-    el("p", { class: "note" }, `คะแนน ${Math.min(A.score, 100)}/100 จากสัญญาณ ${A.flags.length} ข้อ ใช้คัดกรองเบื้องต้นเท่านั้น`),
+    el("div", { class: "stamp s-" + A.level, role: "img", "aria-label": `${lt} คะแนน ${Math.min(A.score, 100)} จาก 100` }, lt, el("small", null, `คะแนน ${Math.min(A.score, 100)}/100`)),
+    el("p", { class: "note" }, `พบสัญญาณ ${A.flags.length} ข้อ ใช้คัดกรองเบื้องต้นเท่านั้น`),
     A.flags.length ? el("ul", { class: "flags" }, A.flags.map(f => el("li", { class: "f-" + f.sev }, el("b", null, f.title), f.why))) : el("p", { class: "empty" }, "ไม่พบสัญญาณผิดปกติจากกฎที่มี แต่ยังควรตรวจลิงก์และผู้ส่งด้วยตัวเอง"),
     el("div", { class: "exp" },
       el("button", { id: "copyMd" }, "คัดลอกรายงาน Markdown"),
@@ -527,12 +533,15 @@ function render(A){
 
   const route = el("ol", { class: "route" });
   A.hops.forEach((h, i) => {
+    const hhmm = h.t != null ? new Date(h.t).toISOString().slice(11, 16) : "--:--";
     route.append(el("li", { class: h.origin ? "origin" : null },
-      el("div", { class: "hop-title" }, `${i + 1}. ${h.helo || "(ไม่ระบุ)"}`, h.by ? ` ส่งต่อให้ ${h.by}` : ""),
+      el("span", { class: "pm", "aria-hidden": "true" }, el("span", null, el("b", null, String(i + 1)), hhmm, el("br"), "UTC")),
+      el("div", null,
+      el("div", { class: "hop-title" }, `${h.helo || "(ไม่ระบุ)"}`, h.by ? ` ส่งต่อให้ ${h.by}` : ""),
       el("div", { class: "hop-meta" }, h.ips.length ? h.ips.map(ip => [el("span", { class: "mono" }, ip + (isPrivateIP(ip) ? " (ภายใน)" : "")), " ", isPrivateIP(ip) ? null : lookups("ip", ip), " "]) : "ไม่พบ IP", h.with ? ` ผ่าน ${h.with}` : ""),
       el("div", { class: "hop-meta" }, h.date || "ไม่มีเวลา", h.delay != null && Math.abs(h.delay) >= 60 ? el("span", { class: "delay" }, `  รอ ${fmtDelay(h.delay)}`) : null),
       h.origin ? el("div", { class: "hop-meta" }, el("b", null, "IP ต้นทางที่น่าจะเป็น")) : null
-    ));
+    )));
   });
   D.append(panel("เส้นทางที่อีเมลเดินทาง", "อ่านจาก Received ล่างขึ้นบน จุดแรกคือเครื่องที่ส่งออกมา จุดสุดท้ายคือกล่องจดหมายผู้รับ header ด้านล่างสุดปลอมแปลงได้ง่ายที่สุด",
     A.hops.length ? route : el("p", { class: "empty" }, "ไม่พบ header Received"),
